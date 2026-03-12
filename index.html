@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Disease Detectives: The GRADE Method</title>
+    <style>
+        :root {
+            --primary: #4a5568;
+            --secondary: #667eea;
+            --accent: #ed8936;
+            --success: #48bb78;
+            --danger: #e53e3e;
+            --bg-color: #edf2f7;
+            --text-color: #2d3748;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        #score-board {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            font-weight: 600;
+            font-size: 1.1rem;
+            color: var(--primary);
+            z-index: 1000;
+        }
+
+        .container {
+            background: white;
+            width: 100%;
+            max-width: 750px;
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+            position: relative;
+        }
+
+        h1 { margin-top: 0; color: var(--primary); font-size: 1.8rem; }
+        .progress { color: #a0aec0; margin-bottom: 20px; font-weight: 500; font-size: 0.95rem; }
+        #question-text { font-size: 1.25rem; line-height: 1.6; margin-bottom: 30px; font-weight: 500; }
+        
+        .options-grid { display: flex; flex-direction: column; gap: 12px; }
+        
+        button.option-btn {
+            background: white;
+            border: 2px solid #e2e8f0;
+            color: var(--text-color);
+            padding: 16px;
+            border-radius: 8px;
+            font-size: 1.05rem;
+            cursor: pointer;
+            text-align: left;
+            transition: all 0.2s;
+            font-weight: 500;
+        }
+
+        button.option-btn:hover:not(:disabled) {
+            border-color: var(--secondary);
+            background-color: #ebf4ff;
+        }
+
+        button.option-btn.correct { background-color: #f0fff4 !important; border-color: var(--success) !important; color: #22543d !important; }
+        button.option-btn.wrong { background-color: #fff5f5 !important; border-color: var(--danger) !important; color: #742a2a !important; }
+        button.option-btn:disabled { cursor: not-allowed; opacity: 0.7; }
+
+        #feedback-area {
+            margin-top: 25px;
+            padding: 20px;
+            border-radius: 8px;
+            display: none;
+            line-height: 1.5;
+            font-size: 1.05rem;
+        }
+
+        #feedback-area.show-correct { display: block; background-color: #f0fff4; border-left: 5px solid var(--success); color: #22543d; }
+        #feedback-area.show-wrong { display: block; background-color: #fff5f5; border-left: 5px solid var(--danger); color: #742a2a; }
+        .feedback-title { font-weight: bold; margin-bottom: 8px; font-size: 1.1rem; }
+
+        .controls { margin-top: 30px; display: flex; justify-content: space-between; align-items: center; }
+        
+        #next-btn {
+            background: var(--secondary); color: white; border: none; padding: 12px 24px;
+            border-radius: 8px; font-size: 1rem; cursor: pointer; display: none; font-weight: 600;
+        }
+        #next-btn:hover { background: #5a67d8; }
+
+        #end-btn { background: transparent; border: none; color: #a0aec0; text-decoration: underline; cursor: pointer; font-size: 0.95rem; }
+        #end-btn:hover { color: var(--text-color); }
+
+        .hidden { display: none !important; }
+        .result-score { font-size: 4rem; color: var(--secondary); font-weight: bold; margin: 20px 0; }
+        #restart-btn { background: var(--success); color: white; border: none; padding: 15px 30px; border-radius: 8px; font-size: 1.1rem; font-weight: 600; cursor: pointer; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+    <div id="score-board">Score: <span id="current-score">0</span> / 10</div>
+
+    <div class="container" id="quiz-container">
+        <h1>The GRADE Method</h1>
+        <div class="progress" id="progress-text">Question 1 of 10</div>
+        <div id="question-text">Loading question...</div>
+        <div id="options-container" class="options-grid"></div>
+        <div id="feedback-area">
+            <div class="feedback-title" id="feedback-title"></div>
+            <div id="feedback-text"></div>
+        </div>
+        <div class="controls">
+            <button id="end-btn" onclick="endTest()">Stop Test & View Score</button>
+            <button id="next-btn" onclick="loadNextQuestion()">Next Question &rarr;</button>
+        </div>
+    </div>
+
+    <div class="container hidden" id="result-container" style="text-align: center;">
+        <h1>Test Complete</h1>
+        <p style="font-size: 1.2rem; color: #4a5568;">Here is your final score:</p>
+        <div class="result-score" id="final-score-display">0 / 10</div>
+        <div id="final-message" style="font-size: 1.1rem; margin-bottom: 30px;"></div>
+        <button id="restart-btn" onclick="location.reload()">Restart Quiz</button>
+    </div>
+
+<script>
+    const quizData = [
+        {
+            q: "What does the acronym GRADE stand for in the context of epidemiology and public health?",
+            options: [
+                "General Review of Academic Data and Epidemiology",
+                "Grading of Recommendations Assessment, Development and Evaluation",
+                "Global Rating of Acute Disease Epidemics",
+                "Grouped Research Analytics and Diagnostic Evidence"
+            ],
+            a: 1,
+            exp: "GRADE stands for Grading of Recommendations Assessment, Development and Evaluation. It is the framework used worldwide to assess evidence and create clinical guidelines."
+        },
+        {
+            q: "According to the GRADE framework, which type of study design automatically starts with a 'High' certainty of evidence before any downgrades are applied?",
+            options: [
+                "Case-Control Studies",
+                "Cohort Studies",
+                "Randomized Controlled Trials (RCTs)",
+                "Cross-Sectional Studies"
+            ],
+            a: 2,
+            exp: "Because they minimize bias through randomization, Randomized Controlled Trials (RCTs) begin as 'High' certainty evidence in the GRADE system."
+        },
+        {
+            q: "A team of student epidemiologists reads an observational study about a new foodborne outbreak. Under the GRADE system, what is the initial certainty level assigned to observational studies?",
+            options: [
+                "High",
+                "Moderate",
+                "Low",
+                "Very Low"
+            ],
+            a: 2,
+            exp: "Because observational studies lack randomization and are prone to confounding variables, they automatically begin with a 'Low' certainty rating, though they can be upgraded later."
+        },
+        {
+            q: "Dr. Grace notices that five different studies on 'Loud Snoring Disease' show wildly different and conflicting results. Some say a treatment works, others say it causes harm. Which GRADE domain should she use to downgrade the certainty of this evidence?",
+            options: [
+                "Imprecision",
+                "Indirectness",
+                "Risk of Bias",
+                "Inconsistency"
+            ],
+            a: 3,
+            exp: "When multiple studies yield unexplained, conflicting results (heterogeneity), the evidence certainty is downgraded for inconsistency."
+        },
+        {
+            q: "Dr. Aarav reads a trial on a new vaccine, but the study only included 10 people and the confidence interval is massive. Which reason for downgrading evidence does this represent?",
+            options: [
+                "Publication Bias",
+                "Imprecision",
+                "Inconsistency",
+                "Indirectness"
+            ],
+            a: 1,
+            exp: "A small sample size and wide confidence intervals mean the true effect is uncertain, triggering a downgrade for imprecision."
+        },
+        {
+            q: "If a study successfully tested a drug on adults, but a health department wants to use this evidence to create guidelines for middle schoolers, they might downgrade the evidence certainty due to:",
+            options: [
+                "Risk of Bias",
+                "Indirectness",
+                "Imprecision",
+                "Inconsistency"
+            ],
+            a: 1,
+            exp: "Because the population studied (adults) differs from the population of interest (middle schoolers), the evidence is indirect and must be downgraded."
+        },
+        {
+            q: "While observational studies start with 'Low' certainty, they can be upgraded. Which of the following would cause epidemiologists to UPGRADE the certainty of an observational study?",
+            options: [
+                "A very large magnitude of effect",
+                "A small sample size",
+                "Lack of blinding",
+                "High loss to follow-up"
+            ],
+            a: 0,
+            exp: "If an exposure causes an incredibly large and obvious effect, it is highly unlikely to be purely due to confounding, so GRADE upgrades the certainty."
+        },
+        {
+            q: "Researchers find that eating 1 piece of 'Radioactive Candy' causes a mild rash, 2 pieces cause a severe rash, and 3 pieces cause full-body hives. This clear pattern can UPGRADE evidence certainty because it demonstrates a:",
+            options: [
+                "Plausible confounding effect",
+                "Risk of bias",
+                "Dose-response gradient",
+                "Publication bias"
+            ],
+            a: 2,
+            exp: "When increased exposure consistently leads to increased severity or risk, it is called a dose-response gradient. This strongly suggests a true cause-and-effect relationship, allowing for an upgrade in GRADE."
+        },
+        {
+            q: "In the GRADE framework, after evaluating the evidence, recommendations are typically classified into two main strengths. What are they?",
+            options: [
+                "Positive and Negative",
+                "Strong and Weak (Conditional)",
+                "Mandatory and Optional",
+                "High and Low"
+            ],
+            a: 1,
+            exp: "GRADE forces guideline panels to make either a Strong recommendation (do it for almost all patients) or a Weak/Conditional one (depends on patient values and specific contexts)."
+        },
+        {
+            q: "Which of the following scenarios best represents 'Publication Bias', a reason to downgrade evidence certainty in the GRADE system?",
+            options: [
+                "A scientist makes a math error in their final paper.",
+                "A study's participants do not represent the general public.",
+                "Only trials that successfully proved a drug worked are printed in journals, while 10 failed trials are hidden.",
+                "Two different journals publish the exact same study."
+            ],
+            a: 2,
+            exp: "Publication bias occurs when the scientific literature is skewed because journals or companies only publish positive, successful results while hiding the negative or failed trials."
+        }
+    ];
+
+    let shuffledQuestions = [];
+    let currentQIndex = 0;
+    let score = 0;
+    let maxQuestions = quizData.length;
+
+    const quizContainer = document.getElementById('quiz-container');
+    const resultContainer = document.getElementById('result-container');
+    const questionText = document.getElementById('question-text');
+    const optionsContainer = document.getElementById('options-container');
+    const progressText = document.getElementById('progress-text');
+    const currentScoreDisplay = document.getElementById('current-score');
+    
+    const feedbackArea = document.getElementById('feedback-area');
+    const feedbackTitle = document.getElementById('feedback-title');
+    const feedbackText = document.getElementById('feedback-text');
+    const nextBtn = document.getElementById('next-btn');
+
+    function shuffleArray(array) {
+        const arr = [...array];
+        for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+    }
+
+    function initQuiz() {
+        shuffledQuestions = shuffleArray(quizData);
+        currentQIndex = 0;
+        score = 0;
+        renderQuestion();
+    }
+
+    function renderQuestion() {
+        feedbackArea.className = '';
+        nextBtn.style.display = 'none';
+        optionsContainer.innerHTML = '';
+
+        if (currentQIndex >= maxQuestions) {
+            endTest();
+            return;
+        }
+
+        const qData = shuffledQuestions[currentQIndex];
+        
+        progressText.innerText = `Question ${currentQIndex + 1} of ${maxQuestions}`;
+        questionText.innerText = qData.q;
+
+        qData.options.forEach((optText, i) => {
+            const btn = document.createElement('button');
+            btn.className = 'option-btn';
+            btn.innerText = optText;
+            btn.onclick = () => selectAnswer(i, btn);
+            optionsContainer.appendChild(btn);
+        });
+    }
+
+    function selectAnswer(selectedIndex, btnElement) {
+        const qData = shuffledQuestions[currentQIndex];
+        const correctIndex = qData.a;
+        const isCorrect = (selectedIndex === correctIndex);
+
+        const allBtns = document.querySelectorAll('.option-btn');
+        allBtns.forEach((btn, i) => {
+            btn.disabled = true;
+            if (i === correctIndex) btn.classList.add('correct');
+        });
+
+        if (isCorrect) {
+            score++;
+            currentScoreDisplay.innerText = score;
+            feedbackTitle.innerText = "Correct!";
+            feedbackArea.className = "show-correct";
+        } else {
+            btnElement.classList.add('wrong');
+            feedbackTitle.innerText = "Incorrect.";
+            feedbackArea.className = "show-wrong";
+        }
+
+        feedbackText.innerText = qData.exp;
+        nextBtn.style.display = 'block';
+    }
+
+    function loadNextQuestion() {
+        currentQIndex++;
+        renderQuestion();
+    }
+
+    function endTest() {
+        quizContainer.classList.add('hidden');
+        document.getElementById('score-board').classList.add('hidden');
+        resultContainer.classList.remove('hidden');
+
+        document.getElementById('final-score-display').innerText = `${score} / ${currentQIndex}`;
+        
+        let percentage = currentQIndex === 0 ? 0 : Math.round((score / currentQIndex) * 100);
+        
+        let msg = "";
+        if (percentage >= 90) msg = "Excellent! You have a fantastic understanding of the GRADE framework.";
+        else if (percentage >= 70) msg = "Great job! You know the core concepts of evidence evaluation.";
+        else msg = "Good effort! Keep reviewing the domains for upgrading and downgrading evidence.";
+
+        document.getElementById('final-message').innerText = `${msg} (${percentage}%)`;
+    }
+
+    window.onload = initQuiz;
+</script>
+
+</body>
+</html>
